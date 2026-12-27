@@ -1,0 +1,17 @@
+@'
+.env
+**/.env
+.venv/
+**/.venv/
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.db
+*.sqlite
+*.sqlite3
+'@ | Set-Content -Encoding utf8 .gitignore
+.idea/

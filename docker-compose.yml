@@ -1,0 +1,13 @@
+services:
+  api:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: sqlite:////data/shadow_files.db
+    ports:
+      - "8000:8000"
+    volumes:
+      - shadow_data:/data
+volumes:
+  shadow_data:
