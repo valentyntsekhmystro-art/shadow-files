@@ -22,3 +22,18 @@ export const startCase=(id:string)=>request<{status:string;collected_evidence:st
 export const collectEvidence=(caseId:string,evidenceId:string)=>request<{collected_evidence:string[]}>(`/api/cases/${caseId}/evidence/${evidenceId}`,{method:'POST'})
 export const submitCase=(id:string,answer:{culprit_id:string;motive_id:string;evidence_ids:string[]})=>request<any>(`/api/cases/${id}/submit`,{method:'POST',body:JSON.stringify(answer)})
 export const getProfile=()=>request<Player>('/api/profile')
+
+export type ArchiveItem = {
+  id: string
+  title: { uk: string; en: string }
+  subtitle: { uk: string; en: string }
+  completed_at: string
+  score: number
+  rewards: {
+    xp: number
+    coins: number
+    reputation: number
+  }
+}
+
+export const getArchive = () => request<ArchiveItem[]>('/api/archive')

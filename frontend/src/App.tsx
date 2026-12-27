@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useState} from 'react'
-import {login,getCase,startCase,collectEvidence,submitCase,getProfile} from './api'
+import {login,getCase,startCase,collectEvidence,submitCase,getProfile,getArchive} from './api'
+import type {ArchiveItem} from './api'
 import type {Player,CaseData,Evidence} from './types'
 import {Fingerprint, FolderOpen, Search, Shield, ChevronRight, ArrowLeft, LockKeyhole, CheckCircle2, Languages, Coins, Star, UserRound, FileText} from 'lucide-react'
 
@@ -11,7 +12,8 @@ export default function App(){
  const [player,setPlayer]=useState<Player|null>(null)
  const [caseData,setCaseData]=useState<CaseData|null>(null)
  const [lang,setLang]=useState<Lang>('uk')
- const [page,setPage]=useState<'home'|'case'|'result'>('home')
+ const [page,setPage]=useState<'home'|'case'|'result'|'archive'|'profile'>('home')
+ const [archive,setArchive]=useState<ArchiveItem[]>([])
  const [location,setLocation]=useState<string|null>(null)
  const [collected,setCollected]=useState<string[]>([])
  const [selectedCulprit,setSelectedCulprit]=useState('')
@@ -23,13 +25,40 @@ export default function App(){
  const [notice,setNotice]=useState('')
  const [tab,setTab]=useState<'evidence'|'suspects'|'interviews'>('evidence')
 
- useEffect(()=>{window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand();(async()=>{try{const p=await login();setPlayer(p);setLang(p.language==='en'?'en':'uk');const c=await getCase('case_001');setCaseData(c)}catch(e){setError(e instanceof Error?e.message:'Connection error')}finally{setBusy(false)}})()},[])
+useEffect(()=>{
+  window.Telegram?.WebApp?.ready()
+  window.Telegram?.WebApp?.expand()
+
+  ;(async()=>{
+    try {
+      const p = await login()
+      setPlayer(p)
+      setLang(p.language === 'en' ? 'en' : 'uk')
+
+      const c = await getCase('case_001')
+      setCaseData(c)
+
+      const a = await getArchive()
+      setArchive(a)
+    } catch(e) {
+      setError(e instanceof Error ? e.message : 'Connection error')
+    } finally {
+      setBusy(false)
+    }
+  })()
+},[])
  const allCollected=useMemo(()=>caseData?.evidence.filter(e=>collected.includes(e.id))||[],[caseData,collected])
  async function begin(){if(!caseData)return;try{const state=await startCase(caseData.id);setCollected(state.collected_evidence);setPage('case');setLocation(null)}catch(e){setError(String(e))}}
  async function inspect(e:Evidence){if(!caseData)return;try{const r=await collectEvidence(caseData.id,e.id);setCollected(r.collected_evidence);setNotice(t(lang,'Доказ додано до матеріалів справи.','Evidence added to the case file.'));setTimeout(()=>setNotice(''),2200)}catch(e){setError(String(e))}}
  function toggleEvidence(id:string){setSelectedEvidence(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id])}
  async function submit(){if(!caseData||!selectedCulprit||!selectedMotive){setError(t(lang,'Оберіть підозрюваного та мотив.','Choose a suspect and a motive.'));return}
-  try{const r=await submitCase(caseData.id,{culprit_id:selectedCulprit,motive_id:selectedMotive,evidence_ids:selectedEvidence});setResult(r);setPage('result');if(r.correct){const p=await getProfile();setPlayer(p)}}catch(e){setError(e instanceof Error?e.message:String(e))}
+  try{const r=await submitCase(caseData.id,{culprit_id:selectedCulprit,motive_id:selectedMotive,evidence_ids:selectedEvidence});setResult(r);setPage('result');if(r.correct){
+  const p = await getProfile()
+  setPlayer(p)
+
+  const a = await getArchive()
+  setArchive(a)
+}}catch(e){setError(e instanceof Error?e.message:String(e))}
  }
  if(busy)return <main className="loading"><div className="brand-mark"><Fingerprint size={34}/></div><p>SHADOW FILES</p><span>{t(lang,'Відкриваємо справу…','Opening case file…')}</span></main>
  if(error&&!player)return <main className="loading"><h1>SHADOW FILES</h1><p className="error">{error}</p><button onClick={()=>locationReload()}>Retry</button></main>
@@ -59,6 +88,74 @@ export default function App(){
    </button>
    <div className="coming-soon"><Shield size={17}/><span>{t(lang,'Нові справи та командні розслідування незабаром','New cases and team investigations coming soon')}</span></div>
   </section>}
+  {page==='archive'&&<section className="archive-page">
+  <button className="back-button" onClick={()=>setPage('home')}>
+    <ArrowLeft size={16}/>{t(lang,'На головну','Home')}
+  </button>
+
+  <div className="case-title-block">
+    <span className="eyebrow">{t(lang,'ОСОБИСТІ МАТЕРІАЛИ','PERSONAL RECORDS')}</span>
+    <h1>{t(lang,'Архів справ','Case archive')}</h1>
+    <p>{t(lang,'Усі успішно завершені розслідування.','All successfully completed investigations.')}</p>
+  </div>
+
+  <div className="archive-list">
+    {archive.length===0
+      ? <p className="muted">{t(lang,'Тут поки немає завершених справ.','No completed cases yet.')}</p>
+      : archive.map(item=><div className="archive-card" key={item.id}>
+          <div className="archive-number">CASE / {item.id.replace('case_','')}</div>
+          <h3>{item.title[lang]}</h3>
+          <p>{item.subtitle[lang]}</p>
+          <div className="archive-result">
+            <span>{t(lang,'Результат','Result')}: {item.score}%</span>
+            <span>+{item.rewards.xp} XP</span>
+            <span>+{item.rewards.coins} {t(lang,'монет','coins')}</span>
+          </div>
+          <small>{new Date(item.completed_at).toLocaleDateString(lang==='uk'?'uk-UA':'en-US')}</small>
+        </div>)
+    }
+  </div>
+</section>}
+  {page==='profile'&&<section className="profile-page">
+  <button className="back-button" onClick={()=>setPage('home')}>
+    <ArrowLeft size={16}/>{t(lang,'На головну','Home')}
+  </button>
+
+  <div className="case-title-block">
+    <span className="eyebrow">{t(lang,'ОСОБИСТА СПРАВА','DETECTIVE RECORD')}</span>
+    <h1>{t(lang,'Особистий кабінет','Detective profile')}</h1>
+    <p>{t(lang,'Ваш шлях у детективній мережі.','Your journey in the detective network.')}</p>
+  </div>
+
+  <div className="cabinet-identity">
+    <div className="cabinet-avatar"><UserRound size={38}/></div>
+    <h2>{player?.first_name||'Detective'}</h2>
+    <span>{player?.rank||'Trainee'}</span>
+  </div>
+
+  <div className="cabinet-stats">
+    <div className="cabinet-stat">
+      <Star size={20}/>
+      <b>{player?.xp||0}</b>
+      <small>XP</small>
+    </div>
+    <div className="cabinet-stat">
+      <Coins size={20}/>
+      <b>{player?.coins||0}</b>
+      <small>{t(lang,'Монети','Coins')}</small>
+    </div>
+    <div className="cabinet-stat">
+      <Shield size={20}/>
+      <b>{player?.reputation||0}</b>
+      <small>{t(lang,'Репутація','Reputation')}</small>
+    </div>
+  </div>
+
+  <div className="cabinet-summary">
+    <span>{t(lang,'Завершені справи','Completed cases')}</span>
+    <b>{archive.length}</b>
+  </div>
+</section>}
   {page==='case'&&caseData&&<section className="case-page">
    <button className="back-button" onClick={()=>setPage('home')}><ArrowLeft size={16}/>{t(lang,'До архіву','Back to archive')}</button>
    <div className="case-title-block"><span className="eyebrow">CASE FILE / 001</span><h1>{caseData.title[lang]}</h1><p>{caseData.intro[lang]}</p></div>
@@ -76,6 +173,23 @@ export default function App(){
    </div>
   </section>}
   {page==='result'&&<section className="result-page"><div className={`result-icon ${result?.correct?'success':''}`}>{result?.correct?<CheckCircle2 size={42}/>:<Fingerprint size={42}/>}</div><span className="eyebrow">{t(lang,'ЗВІТ РОЗСЛІДУВАННЯ','INVESTIGATION REPORT')}</span><h1>{result?.correct?t(lang,'Справу розкрито.','Case solved.' ):t(lang,'Висновок не підтверджено.','Conclusion not proven.')}</h1><p>{result?.correct?result.explanation[lang]:result?.feedback?.[lang]}</p>{result?.correct&&<div className="reward-panel"><div><Star/><b>+{result.rewards.xp} XP</b></div><div><Coins/><b>+{result.rewards.coins}</b></div><div><Shield/><b>+{result.rewards.reputation}</b></div></div>}<button className="primary-button" onClick={()=>{setPage('home');setError('')}}>{t(lang,'Повернутися до архіву','Return to archive')} <ChevronRight size={17}/></button></section>}
+ {page!=='case'&&page!=='result'&&<nav className="bottom-nav">
+  <button className={page==='home'?'active':''} onClick={()=>setPage('home')}>
+    <Fingerprint size={20}/>
+    <span>{t(lang,'Головна','Home')}</span>
+  </button>
+
+  <button className={page==='archive'?'active':''} onClick={()=>setPage('archive')}>
+    <FolderOpen size={20}/>
+    <span>{t(lang,'Архів','Archive')}</span>
+    {archive.length>0&&<i>{archive.length}</i>}
+  </button>
+
+  <button className={page==='profile'?'active':''} onClick={()=>setPage('profile')}>
+    <UserRound size={20}/>
+    <span>{t(lang,'Кабінет','Profile')}</span>
+  </button>
+</nav>}
   <footer><span>SHADOW FILES © 2026</span><span>{t(lang,'НЕ ВСЕ Є ТАКИМ, ЯК ЗДАЄТЬСЯ','NOTHING IS AS IT SEEMS')}</span></footer>
  </main>
 }

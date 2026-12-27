@@ -131,6 +131,38 @@ def submit_case(case_id: str, body: SubmitAnswer, pid: str = Depends(current_pla
         return {"correct":False,"message":"The evidence does not support this conclusion yet.","score":min(90,evidence_score*15 + (20 if correct_culprit else 0) + (10 if correct_motive else 0)),
                 "feedback":{"uk":"Перевірте, чи зібрані всі ключові докази та чи узгоджується мотив із хронологією.","en":"Check whether you collected all key evidence and whether the motive fits the timeline."}}
 
+
+@router.get("/archive")
+def get_archive(pid: str = Depends(current_player)):
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """SELECT case_id, completed_at, score
+               FROM investigations
+               WHERE player_id=? AND status='completed'
+               ORDER BY completed_at DESC""",
+            (pid,)
+        )
+        rows = cur.fetchall()
+
+    archive = []
+
+    for case_id, completed_at, score in rows:
+        case = CASES.get(case_id)
+        if not case:
+            continue
+
+        archive.append({
+            "id": case_id,
+            "title": case["title"],
+            "subtitle": case["subtitle"],
+            "completed_at": completed_at,
+            "score": score,
+            "rewards": case["rewards"]
+        })
+
+    return archive
+
 @router.get("/health")
 def health():
     return {"status":"ok","service":"shadow-files"}
